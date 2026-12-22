@@ -3,7 +3,8 @@ import os, re, shutil, subprocess, tempfile, threading, atexit
 import numpy as np, soundfile as sf
 from . import core
 SR = core.SR; NAMA = ["Suara", "Noise", "Gema"]
-FF = shutil.which("ffmpeg") or os.path.expanduser("~/.local/bin/ffmpeg")
+_lok = os.path.expanduser("~/.local/bin/ffmpeg")
+FF = None if os.environ.get("UNMIX_TANPA_FFMPEG") else shutil.which("ffmpeg") or (_lok if os.path.exists(_lok) else None)
 
 def bersihkan():
     """Hapus folder kerja milik proses unmix yang sudah mati (nama: unmix_<pid>_xxxx)."""
@@ -17,15 +18,28 @@ class Proyek:
     def __init__(s, path):
         bersihkan(); s.path = path; s.dir = tempfile.mkdtemp(prefix=f"unmix_{os.getpid()}_"); atexit.register(shutil.rmtree, s.dir, True)
         s.lock = threading.RLock(); s.undo = []; s.siap = False; s.maju = 0.0; s.status = "kosong"; s.galat = ""; s._stop = False
-        info = subprocess.run([FF, "-hide_banner", "-i", path], capture_output=True, text=True).stderr
+        raw = f"{s.dir}/asli.f32"; (s._ffmpeg if FF else s._macos)(raw)
+        s.asli = np.memmap(raw, np.float32, "r").reshape(-1, s.ch); s.n = len(s.asli)
+        s.lay = [np.memmap(f"{s.dir}/{i}.f32", np.float32, "w+", shape=s.asli.shape) for i in range(3)]
+
+    def _ffmpeg(s, raw):
+        info = subprocess.run([FF, "-hide_banner", "-i", s.path], capture_output=True, text=True).stderr
         m = re.search(r"Audio:.*", info)
         if not m: raise ValueError("Berkas ini tidak punya audio yang bisa dibaca.")
         s.ch = 1 if re.search(r"\bmono\b", m[0]) else 2
-        raw = f"{s.dir}/asli.f32"
-        p = subprocess.run([FF, "-v", "error", "-y", "-i", path, "-map", "0:a:0", "-vn", "-ac", str(s.ch), "-ar", str(SR), "-f", "f32le", raw], capture_output=True, text=True)
+        p = subprocess.run([FF, "-v", "error", "-y", "-i", s.path, "-map", "0:a:0", "-vn", "-ac", str(s.ch), "-ar", str(SR), "-f", "f32le", raw], capture_output=True, text=True)
         if p.returncode or not os.path.getsize(raw): raise ValueError("Gagal membaca audio: " + p.stderr[-300:])
-        s.asli = np.memmap(raw, np.float32, "r").reshape(-1, s.ch); s.n = len(s.asli)
-        s.lay = [np.memmap(f"{s.dir}/{i}.f32", np.float32, "w+", shape=s.asli.shape) for i in range(3)]
+
+    def _macos(s, raw):
+        """Tanpa ffmpeg: pembaca audio bawaan macOS (wav, mp3, m4a, aac, flac, aif, mp4, mov)."""
+        m = re.search(r"Data format:\s+(\d+) ch", subprocess.run(["/usr/bin/afinfo", s.path], capture_output=True, text=True).stdout)
+        if not m: raise ValueError("Format ini tidak bisa dibaca macOS. Pasang ffmpeg untuk membuka MKV, MXF, atau OGG.")
+        s.ch = min(2, int(m[1])); caf = f"{s.dir}/x.caf"
+        p = subprocess.run(["/usr/bin/afconvert", "-f", "caff", "-d", f"LEF32@{SR}", "-c", str(s.ch), "--src-complexity", "bats", s.path, caf], capture_output=True, text=True)
+        if p.returncode: raise ValueError("Gagal membaca audio: " + (p.stderr or p.stdout)[-300:])
+        with sf.SoundFile(caf) as f, open(raw, "wb") as o:
+            for b in f.blocks(SR * 30, dtype="float32", always_2d=True): o.write(b.tobytes())
+        os.remove(caf)
 
     def tutup(s):
         s._stop = True; shutil.rmtree(s.dir, True)

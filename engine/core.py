@@ -1,12 +1,11 @@
 """Mesin unmix: rekaman berisik -> Suara + Noise + Gema (jumlahnya persis sama dengan aslinya)."""
 import math, os, gc, warnings
-import numpy as np, torch, yaml
+import numpy as np, torch
 import torch.nn.functional as F
 from scipy.signal import resample_poly
 warnings.filterwarnings("ignore")
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODELS = os.path.join(ROOT, "models")
+from .unduh import MODELS, DENOISE, DEREVERB
 SR = 48000
 DEV = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 
@@ -63,11 +62,10 @@ def load(name):
         import audio_separator.separator.uvr_lib_v5.roformer.mel_band_roformer as mbr
         mbr._rotate_queries_or_keys = _rotary      # versi pustaka salah hitung -> model jadi bisu
         MelBandRoformer = mbr.MelBandRoformer
-        class L(yaml.SafeLoader): pass
-        L.add_constructor("tag:yaml.org,2002:python/tuple", lambda l, n: tuple(l.construct_sequence(n)))
-        ck, cf = {"denoise": ("denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt", "denoise_mel_band_roformer_aufr33_sdr_27.9959_config.yaml"),
-                  "dereverb": ("dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt", "dereverb_mel_band_roformer_anvuew.yaml")}[name]
-        net = MelBandRoformer(**yaml.load(open(f"{MODELS}/{cf}"), L)["model"])
+        ck = {"denoise": DENOISE, "dereverb": DEREVERB}[name]
+        net = MelBandRoformer(dim=384, depth=6, stereo=True, num_stems=1, time_transformer_depth=1, freq_transformer_depth=1, num_bands=60, dim_head=64, heads=8,
+                              attn_dropout=0, ff_dropout=0, flash_attn=True, dim_freqs_in=1025, sample_rate=44100, stft_n_fft=2048, stft_hop_length=441,
+                              stft_win_length=2048, stft_normalized=False, mask_estimator_depth=2)
         sd = torch.load(f"{MODELS}/{ck}", map_location="cpu", weights_only=True)
         sd = sd.get("state_dict", sd)
     miss = net.load_state_dict(sd, strict=False)
@@ -184,11 +182,12 @@ def _dereverb_mono(x):
     """Model VR (sudah ada di Mac) untuk mono; model Roformer hanya bekerja pada beda kiri-kanan."""
     import tempfile, soundfile as sf, logging
     from audio_separator.separator import Separator
+    Separator.check_ffmpeg_installed = lambda s: None  # WAV dibaca/ditulis lewat soundfile, ffmpeg tidak dipakai
     with tempfile.TemporaryDirectory() as d:
         sf.write(f"{d}/x.wav", np.repeat(x[:1], 2, 0).T, SR, subtype="FLOAT")
         if "vr" not in _cache:
-            s = Separator(model_file_dir=os.path.expanduser("~/.cache/audio-separator-models"), output_dir=d, output_format="WAV",
-                          log_level=logging.ERROR, normalization_threshold=1.0)
+            s = Separator(model_file_dir=MODELS, output_dir=d, output_format="WAV",
+                          log_level=logging.ERROR, normalization_threshold=1.0, use_soundfile=True)
             s.load_model("UVR-DeEcho-DeReverb.pth"); _cache["vr"] = s
         s = _cache["vr"]; s.output_dir = d; s.model_instance.output_dir = d
         pk = max(1e-9, float(np.abs(x).max()))
