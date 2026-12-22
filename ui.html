@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Unmix Suara</title>
+<style>
+:root{--bg:#15171a;--panel:#1d2024;--line:#31363d;--ink:#e9e6df;--dim:#9a9c9e;--s:#ffb347;--n:#3fb6d9;--g:#d765b8;--warn:#ff7b61}
+*{box-sizing:border-box}body{margin:0;height:100vh;background:var(--bg);color:var(--ink);font:13px/1.4 -apple-system,system-ui,sans-serif;display:grid;grid-template:52px 1fr 56px/1fr 268px;overflow:hidden;user-select:none;-webkit-user-select:none}
+button,select{font:inherit;color:var(--ink);background:#2a2e34;border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover:not(:disabled){background:#363b43}button:disabled{opacity:.38;cursor:default}button.on{background:var(--ink);color:#15171a}
+button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--s);outline-offset:2px}
+.main{background:var(--s);color:#231703;border-color:transparent;font-weight:600}.main:hover:not(:disabled){background:#ffc570}
+header{grid-column:1/3;display:flex;gap:10px;align-items:center;padding:0 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+#nama{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:60px}#nama small{color:var(--dim);margin-left:8px}
+label.c{display:flex;gap:6px;align-items:center;cursor:pointer}
+#area{position:relative;display:grid;grid-template:1fr 22px 46px/52px 1fr;min-width:0;min-height:0}
+#wrap{position:relative;min-width:0;min-height:0;overflow:hidden;background:#0b0c0e}#wrap canvas{position:absolute;inset:0;width:100%;height:100%}
+#fr{position:relative;color:var(--dim);font-size:11px}#fr span{position:absolute;right:7px;transform:translateY(-50%)}
+#tm{grid-column:2;position:relative;color:var(--dim);font-size:11px;overflow:hidden}#tm span{position:absolute;top:3px;transform:translateX(-50%);font-variant-numeric:tabular-nums}
+#ov{grid-column:2;width:100%;height:46px;display:block}
+#kosong{position:absolute;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:14px;background:var(--bg);text-align:center}
+#kosong h1{font-size:24px;font-weight:600;margin:0}#kosong p{margin:0;color:var(--dim);max-width:44ch}
+#prog{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;display:none;gap:12px;align-items:center;z-index:4}
+#bar{width:220px;height:6px;border-radius:3px;background:#33383f;overflow:hidden}#bar i{display:block;height:100%;background:var(--s);width:0}
+#sel{position:absolute;z-index:3;display:none;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap}
+#sel button{border-bottom:3px solid var(--c)}
+aside{border-left:1px solid var(--line);background:var(--panel);padding:14px;overflow:auto}
+.l{padding:2px 0 16px}.l h2{font-size:15px;margin:0;font-weight:600;display:flex;align-items:center;gap:8px}.l h2 i{width:12px;height:12px;border-radius:3px;background:var(--c)}
+.l .b{display:flex;gap:6px;margin:8px 0}.l .b button{padding:4px 9px;font-size:12px}
+.l input{width:100%;accent-color:var(--c)}.l .db{float:right;color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px;font-weight:400;margin-left:auto}
+#tip{color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:12px;margin:0}
+footer{grid-column:1/3;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;padding:0 14px}#jam{font-size:16px;font-variant-numeric:tabular-nums;width:92px}.sp{flex:1}
+#msg{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:#f1ede4;color:#1a1b1d;border-radius:8px;padding:10px 14px;display:none;gap:12px;align-items:center;z-index:9;max-width:80vw}#msg.err{background:var(--warn)}
+#msg button{background:#1a1b1d}
+</style></head><body>
+<header><button id="buka">Buka…</button><div id="nama"></div>
+<select id="mode" aria-label="Mutu"><option value="terbaik">Terbaik (2 model)</option><option value="cepat">Cepat</option></select>
+<label class="c"><input type="checkbox" id="gema"> Pisahkan gema</label>
+<button id="unmix" class="main" disabled>Unmix</button><button id="ekspor" disabled>Ekspor…</button></header>
+<div id="area"><div id="fr"></div><div id="wrap"><canvas id="cv"></canvas><canvas id="top" tabindex="0" aria-label="Spektrogram"></canvas>
+<div id="sel"><span>Pindahkan ke</span><button data-k="0" style="--c:var(--s)">Suara</button><button data-k="1" style="--c:var(--n)">Noise</button><button data-k="2" style="--c:var(--g)">Gema</button><button id="xsel">Batal</button></div>
+<div id="prog"><span id="pt"></span><div id="bar"><i></i></div><button id="stop">Hentikan</button></div></div>
+<div id="tm"></div><canvas id="ov"></canvas>
+<div id="kosong"><h1>Pisahkan suara dari noise</h1><p>Tarik rekaman atau video ke sini, atau pilih berkasnya. Semua diproses di Mac ini.</p><button class="main" id="buka2">Pilih berkas</button></div></div>
+<aside id="lay"></aside>
+<footer><button id="play" disabled style="width:76px">Putar</button><span id="jam">0:00.0</span><button id="ab" disabled title="Tombol A">Dengar asli</button>
+<span class="sp"></span><button data-t="geser" class="on">Geser</button><button data-t="kotak">Kotak</button><button data-t="kuas">Kuas</button><button id="undo" disabled>Urungkan</button>
+<span class="sp"></span><button id="zo" aria-label="Perkecil">−</button><button id="zi" aria-label="Perbesar">+</button><button id="zf">Semua</button></footer>
+<div id="msg"></div>
+<script>
+const $=q=>document.getElementById(q),T=new URLSearchParams(location.search).get('t'),SR=48000,NM=['Suara','Noise','Gema'],COL=[[255,179,71],[63,182,217],[215,101,184]];
+let F=null,a=0,b=1,pos=0,asli=false,tool='geser',L=[0,1,2].map(i=>({see:true,solo:false,mute:i>0,db:0})),mask=null,mk=null,planes=null,seq=0,peaks=null;
+const api=async(p,body,q={})=>{const r=await fetch(p+'?'+new URLSearchParams({t:T,...q}),body===undefined?{}:{method:'POST',body:body instanceof Uint8Array?body:JSON.stringify(body)});
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.galat||'Permintaan gagal')}return r};
+const pesan=(t,err,btn)=>{const m=$('msg');m.textContent=t;m.className=err?'err':'';if(btn){const k=document.createElement('button');k.textContent=btn[0];k.onclick=btn[1];m.append(k)}m.style.display='flex';clearTimeout(pesan.t);pesan.t=setTimeout(()=>m.style.display='none',btn?12000:5000)};
+const jam=s=>Math.floor(s/60)+':'+(s%60<10?'0':'')+(s%60).toFixed(1);
+/* panel layer */
+NM.forEach((n,i)=>{const d=document.createElement('div');d.className='l';d.style.setProperty('--c',`rgb(${COL[i]})`);
+ d.innerHTML=`<h2><i></i>${n}<span class="db"></span></h2><div class="b"><button data-x="see">Lihat</button><button data-x="solo">Solo</button><button data-x="mute">Bisu</button></div><input type="range" min="-60" max="12" step="0.5" value="0" aria-label="Volume ${n}">`;
+ d.onclick=e=>{const x=e.target.dataset.x;if(x){L[i][x]=!L[i][x];panel();x=='see'?draw():restart()}};
+ const r=d.querySelector('input');r.oninput=()=>{L[i].db=+r.value;if(L[i].mute&&!L.some(l=>l.solo))L[i].mute=false;panel()};r.onchange=restart;r.ondblclick=()=>{r.value=0;L[i].db=0;panel();restart()};$('lay').append(d)});
+$('lay').insertAdjacentHTML('beforeend','<p id="tip"></p>');
+const gain=()=>{const s=L.some(l=>l.solo);return L.map(l=>(s?!l.solo:l.mute)||l.db<=-60?0:10**(l.db/20))};
+function panel(){document.querySelectorAll('.l').forEach((d,i)=>{d.querySelectorAll('button').forEach(k=>{k.classList.toggle('on',L[i][k.dataset.x]);k.setAttribute('aria-pressed',L[i][k.dataset.x]);k.disabled=!F?.siap});d.querySelector('input').disabled=!F?.siap;d.querySelector('.db').textContent=L[i].db<=-60?'−∞ dB':(L[i].db>0?'+':'')+L[i].db.toFixed(1).replace('-','−')+' dB'});
+ $('tip').textContent=F?.siap&&F.status=='jalan'?'Memindah bagian dan ekspor bisa dipakai setelah penyempurnaan selesai.':!F?.siap?'Tekan Unmix untuk memisahkan rekaman jadi layer.':tool=='geser'?'Yang terdengar di sini sama dengan berkas Hasil saat diekspor. Mau sedikit suasana ruangan tetap ada? Nyalakan Noise lalu turunkan volumenya.':'Tandai bagian yang salah tempat di spektrogram, lalu pilih layer tujuannya. Hanya layer yang sedang terlihat yang dipindah.'}
+/* spektrogram */
+const cv=$('cv'),tp=$('top');
+function size(){const r=$('wrap').getBoundingClientRect(),d=devicePixelRatio||1;for(const c of[cv,tp]){c.width=r.width*d;c.height=r.height*d}}
+const VW=()=>Math.min(1100,Math.round($('wrap').clientWidth)),VH=()=>Math.min(420,Math.round($('wrap').clientHeight/1.5));
+async function spec(){if(!F?.ada)return;const me=++seq,w=VW(),h=VH(),A=a,B=b;try{const r=await api('/spec',undefined,{a:Math.round(A),b:Math.round(B),w,h});const d=new Uint8Array(await r.arrayBuffer());if(me==seq){planes={d,w,h,A,B};draw()}}catch(e){pesan(e.message,1)}}
+let lz;const later=()=>{clearTimeout(lz);lz=setTimeout(spec,90);draw()};
+const LUT=new Float32Array(256).map((_,i)=>Math.pow(Math.max(0,i/255-.12)/.88,1.7)*1.5);
+function draw(){const c=cv.getContext('2d');c.fillStyle='#0b0c0e';c.fillRect(0,0,cv.width,cv.height);axes();over();if(!planes)return;const{d,w,h,A,B}=planes,n=w*h,k=d.length/n;
+ const im=new ImageData(w,h),o=im.data,on=[0,1,2].filter(i=>L[i].see);
+ for(let i=0;i<n;i++){let R=11,G=12,Bb=14;if(k<4||asli){const v=LUT[d[i]];R+=v*225;G+=v*215;Bb+=v*200}else for(const j of on){const v=LUT[d[(j+1)*n+i]];R+=v*COL[j][0];G+=v*COL[j][1];Bb+=v*COL[j][2]}
+  o[i*4]=R;o[i*4+1]=G;o[i*4+2]=Bb;o[i*4+3]=255}
+ const t=draw.c||(draw.c=document.createElement('canvas'));t.width=w;t.height=h;t.getContext('2d').putImageData(im,0,0);const x=s=>(s-a)/(b-a)*cv.width;c.drawImage(t,x(A),0,x(B)-x(A),cv.height)}
+const mel=f=>2595*Math.log10(1+f/700),fy=f=>1-(mel(f)-mel(50))/(mel(24000)-mel(50));
+$('fr').innerHTML=[100,300,1000,2000,4000,8000,16000].map(f=>`<span style="top:${fy(f)*100}%">${f<1000?f:f/1000+'k'}</span>`).join('');
+function axes(){const s=(b-a)/SR,st=[.1,.2,.5,1,2,5,10,30,60,120,300,600,1800].find(v=>s/v<11)||3600;let h='';for(let t=Math.ceil(a/SR/st)*st;t<b/SR;t+=st)h+=`<span style="left:${(t*SR-a)/(b-a)*100}%${t*SR-a<(b-a)*.02?";transform:none":""}">${st<1?jam(t):jam(t).slice(0,-2)}</span>`;$('tm').innerHTML=h;
+ const o=$('ov'),d=devicePixelRatio||1;o.width=o.clientWidth*d;o.height=46*d;const c=o.getContext('2d');if(!peaks||!F)return;c.fillStyle='#6f7378';for(let x=0;x<o.width;x++){const v=peaks[Math.floor(x/o.width*peaks.length)]/255*o.height;c.fillRect(x,(o.height-v)/2,1,Math.max(1,v))}
+ c.fillStyle='rgba(233,230,223,.18)';c.fillRect(a/F.n*o.width,0,Math.max(3,(b-a)/F.n*o.width),o.height);c.fillStyle='#e9e6df';c.fillRect(pos/F.n*o.width,0,d,o.height)}
+function over(){const c=tp.getContext('2d');c.clearRect(0,0,tp.width,tp.height);if(mask){c.globalAlpha=.42;c.imageSmoothingEnabled=false;c.drawImage(mask,0,0,tp.width,tp.height);c.globalAlpha=1}
+ if(F?.ada&&pos>=a&&pos<=b){c.fillStyle='#fff';c.fillRect((pos-a)/(b-a)*tp.width,0,devicePixelRatio||1,tp.height)}$('jam').textContent=jam(pos/SR)}
+function view(x,y){const m=SR*.2;let w=Math.min(F.n,Math.max(m,y-x));x=Math.max(0,Math.min(F.n-w,x));a=x;b=x+w;clr();later()}
+const zoom=(k,c=(a+b)/2)=>F&&view(c-(c-a)*k,c+(b-c)*k);
+/* seleksi */
+function clr(){mask=mk=null;$('sel').style.display='none';over()}
+function newmask(){mask=document.createElement('canvas');mask.width=VW();mask.height=VH();mk=mask.getContext('2d');mk.fillStyle=mk.strokeStyle='#fff';mk.lineCap=mk.lineJoin='round';mk.lineWidth=mask.height*.045}
+let dg=null;const pt=e=>{const r=tp.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+tp.onpointerdown=e=>{if(!F?.ada)return;tp.setPointerCapture(e.pointerId);const p=pt(e);dg={p,a,b,m:0};if(tool!='geser'&&F.siap&&F.status!='jalan'){if(tool=='kotak'||!mask||!e.shiftKey)newmask();dg.l=p;if(tool=='kuas')kuas(p,p)}};
+const kuas=(p,q)=>{mk.beginPath();mk.moveTo(p[0]*mask.width,p[1]*mask.height);mk.lineTo(q[0]*mask.width+.01,q[1]*mask.height);mk.stroke();over()};
+tp.onpointermove=e=>{if(!dg)return;const p=pt(e);if(Math.hypot(p[0]-dg.p[0],p[1]-dg.p[1])>.004)dg.m=1;if(!dg.m)return;
+ if(tool=='geser'||!F.siap||F.status=='jalan'){const d=(p[0]-dg.p[0])*(dg.b-dg.a);view(dg.a-d,dg.b-d)}else if(tool=='kotak'){mk.clearRect(0,0,mask.width,mask.height);mk.fillRect(Math.min(p[0],dg.p[0])*mask.width,Math.min(p[1],dg.p[1])*mask.height,Math.abs(p[0]-dg.p[0])*mask.width,Math.abs(p[1]-dg.p[1])*mask.height);over()}else{kuas(dg.l,p);dg.l=p}};
+tp.onpointerup=e=>{if(!dg)return;if(!dg.m&&tool!='kuas'){clr();seek(a+dg.p[0]*(b-a))}else if(mask)$('sel').style.display='flex';dg=null};
+$('wrap').addEventListener('wheel',e=>{if(!F?.ada)return;e.preventDefault();const c=a+pt(e)[0]*(b-a);if(e.ctrlKey||e.metaKey||Math.abs(e.deltaY)>Math.abs(e.deltaX))zoom(Math.exp(e.deltaY*.004),c);else{const d=e.deltaX/tp.clientWidth*(b-a);view(a+d,b+d)}},{passive:false});
+$('ov').onpointerdown=e=>{if(!F)return;const c=e.offsetX/$('ov').clientWidth*F.n,w=b-a;view(c-w/2,c+w/2);seek(c)};
+$('xsel').onclick=clr;
+document.querySelectorAll('#sel [data-k]').forEach(k=>k.onclick=async()=>{const w=mask.width,h=mask.height,px=mk.getImageData(0,0,w,h).data,m=new Uint8Array(w*h);for(let i=0;i<w*h;i++)m[i]=px[i*4+3];
+ try{const r=await(await api('/pindah',m,{a:Math.round(a),b:Math.round(b),w,h,ke:k.dataset.k,asal:[0,1,2].filter(i=>L[i].see).join()})).json();if(!r.ok)pesan('Tidak ada yang dipindah. Pastikan layer asalnya terlihat dan berbeda dari tujuannya.',1);F={...F,...r};clr();sync();spec();restart()}catch(e){pesan(e.message,1)}});
+$('undo').onclick=async()=>{const r=await(await api('/undo',{})).json();F={...F,...r};sync();spec();restart()};
+/* putar: potongan 1 detik dijadwalkan rapat */
+let ac,play=null;
+async function start(){if(!F?.ada||play)return;ac=ac||new AudioContext({sampleRate:SR});await ac.resume();if(pos>=F.n-100)pos=0;const me=play={nx:Math.round(pos),t0:0,p0:pos,src:[]};$('play').textContent='Jeda';let at=0;
+ try{while(play===me&&me.nx<F.n){if(at&&at-ac.currentTime>1.6){await new Promise(r=>setTimeout(r,120));continue}
+  const r=await api('/pcm',undefined,{a:me.nx,b:me.nx+SR,g:gain().join(),asli:asli?1:0}),x=new Float32Array(await r.arrayBuffer()),n=x.length/F.ch;if(play!==me||!n)break;
+  const u=ac.createBuffer(F.ch,n,SR);for(let c=0;c<F.ch;c++){const y=u.getChannelData(c);for(let i=0;i<n;i++)y[i]=x[i*F.ch+c]}
+  const s=ac.createBufferSource();s.buffer=u;s.connect(ac.destination);if(!at){at=ac.currentTime+.05;me.t0=at}else if(at<ac.currentTime){me.t0+=ac.currentTime+.02-at;at=ac.currentTime+.02}s.start(at);me.src.push(s);at+=n/SR;me.nx+=n}}catch(e){pesan(e.message,1);stop()}}
+function stop(){if(!play)return;play.src.forEach(s=>{try{s.stop()}catch{}});play=null;$('play').textContent='Putar'}
+function restart(){if(play){stop();start()}}
+const seek=s=>{const p=!!play;stop();pos=Math.max(0,Math.min(F.n,s));over();axes();if(p)start()};
+(function loop(){requestAnimationFrame(loop);if(!play||!play.t0)return;pos=Math.min(F.n,play.p0+Math.max(0,ac.currentTime-play.t0)*SR);if(pos>=F.n){stop();return}if(pos>b&&!dg&&!mask){const w=b-a;view(pos,pos+w)}over()})();
+$('play').onclick=()=>play?stop():start();$('ab').onclick=()=>{asli=!asli;$('ab').classList.toggle('on',asli);$('ab').setAttribute('aria-pressed',asli);draw();restart()};
+/* berkas */
+function sync(){const s=F?.siap,j=F?.status=='jalan';$('kosong').style.display=F?.ada?'none':'grid';$('unmix').disabled=!F?.ada||j;$('unmix').textContent=s&&!j?'Unmix ulang':'Unmix';$('ekspor').disabled=!s||j;$('ab').disabled=!s;$('play').disabled=!F?.ada;$('undo').disabled=!F?.undo;
+ $('prog').style.display=j?'flex':'none';if(F?.ada){$('nama').textContent=F.nama;$('nama').insertAdjacentHTML('beforeend',`<small>${jam(F.n/SR)}, ${F.ch==1?'mono':'stereo'}</small>`)}panel()}
+async function bukaPath(p){stop();pesan('Membuka berkas…');try{F=await(await api('/buka',{path:p})).json();await masuk();$('msg').style.display='none'}catch(e){pesan(e.message,1)}}
+async function masuk(){pos=0;a=0;b=F.n;planes=null;asli=false;$('ab').classList.remove('on');peaks=new Uint8Array(await(await api('/puncak')).arrayBuffer());clr();size();sync();spec();if(F.status=='jalan')poll()}
+const pilih=async()=>{if(!window.pywebview)return pesan('Pemilih berkas hanya ada di jendela app.',1);const p=await pywebview.api.pilih();if(p)bukaPath(p)};$('buka').onclick=$('buka2').onclick=pilih;
+let t0=Date.now();$('unmix').onclick=async()=>{stop();try{F=await(await api('/unmix',{mode:$('mode').value,gema:$('gema').checked})).json();t0=Date.now();clr();planes=null;sync();spec();poll()}catch(e){pesan(e.message,1)}};
+$('stop').onclick=()=>api('/stop',{});
+let gambar=0;
+function siapkan(){L.forEach((l,i)=>Object.assign(l,{solo:false,mute:i>0}));panel();restart()}
+async function poll(){const dulu=F?.siap;F=await(await api('/info')).json();sync();const m=F.maju;$('bar').firstElementChild.style.width=m*100+'%';const s=(Date.now()-t0)/1000,r=s/m-s;
+ $('pt').textContent=m<.02?'Menyiapkan model…':`${F.siap?'Versi sementara sudah bisa diputar. Menyempurnakan ':''}${Math.round(m*100)}%, sisa ±${r<90?Math.ceil(r)+' dtk':Math.ceil(r/60)+' mnt'}`;
+ if(F.siap&&!dulu){siapkan();gambar=m;spec()}else if(F.siap&&m-gambar>.1){gambar=m;spec()}
+ if(F.status=='jalan')return setTimeout(poll,400);if(F.status=='galat')pesan('Unmix gagal: '+F.galat,1);
+ if(F.status=='berhenti')pesan('Dihentikan. Bagian yang belum disempurnakan memakai versi Cepat.');if(F.siap&&!dulu)siapkan();spec()}
+$('ekspor').onclick=async()=>{const d=await window.pywebview?.api.folder();if(!d)return;pesan('Mengekspor…');try{const r=await(await api('/ekspor',{folder:d,gain:gain()})).json();pesan('Tersimpan: '+r.folder,0,['Buka folder',()=>pywebview.api.finder(r.folder)])}catch(e){pesan(e.message,1)}};
+document.querySelectorAll('[data-t]').forEach(k=>k.onclick=()=>{tool=k.dataset.t;document.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x==k));tp.style.cursor=tool=='geser'?'grab':'crosshair';clr();panel()});
+$('zi').onclick=()=>zoom(.5);$('zo').onclick=()=>zoom(2);$('zf').onclick=()=>F&&view(0,F.n);
+onkeydown=e=>{if(e.target.tagName=='SELECT')return;if(e.code=='Space'){e.preventDefault();play?stop():start()}else if(e.key=='a'&&!$('ab').disabled)$('ab').click();else if(e.key=='Escape')clr();else if((e.metaKey||e.ctrlKey)&&e.key=='z'&&!$('undo').disabled){e.preventDefault();$('undo').click()}};
+document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>e.preventDefault());
+onresize=()=>{size();clr();later()};size();panel();
+api('/info').then(r=>r.json()).then(j=>{if(j.ada){F=j;masuk()}else sync()});
+</script></body></html>
