@@ -1,0 +1,7 @@
+.venv/
+models/
+uji/
+vendor_dl/
+__pycache__/
+*.log
+.DS_Store
