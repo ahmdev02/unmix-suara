@@ -48,3 +48,7 @@ Ujinya kecil dan noise-nya dicampur sendiri, jadi anggap sebagai gambaran. Di M1
 - [MossFormer2_SE_48K](https://huggingface.co/alibabasglab/MossFormer2_SE_48K), Apache-2.0. Kode jaringannya ada di `engine/mossnet`.
 - Mel-Band RoFormer denoise (aufr33) dan dereverb (anvuew), lewat [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator).
 - UVR-DeEcho-DeReverb (FoxJoy), diunduh otomatis saat gema mono pertama kali dipakai.
+
+## Lisensi
+
+Kode app ini berlisensi [MIT](LICENSE). Pengecualiannya `engine/mossnet`, yang berasal dari ClearerVoice-Studio dan tetap [Apache-2.0](engine/mossnet/LICENSE). Model AI yang diunduh saat pemasangan mengikuti lisensi pembuatnya masing-masing.
