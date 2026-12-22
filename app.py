@@ -6,6 +6,7 @@ from urllib.parse import urlparse, parse_qs
 import numpy as np
 ROOT = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, ROOT)
 from engine.proyek import Proyek
+from engine import unduh
 P = None; TOK = secrets.token_urlsafe(16); WIN = None
 
 def buka(path):
@@ -33,12 +34,20 @@ class H(BaseHTTPRequestHandler):
             if r == "/": return s.kirim(open(f"{ROOT}/ui.html", "rb").read(), "text/html; charset=utf-8")
             if r == "/info": return s.kirim(info())
             if r == "/buka": return s.kirim(buka(json.loads(body)["path"]))
+            if r in ("/model", "/unduh"):
+                n = unduh.S["nama"] if unduh.S["jalan"] else unduh.kurang(q.get("mode", "terbaik"), q.get("gema") == "1", P.ch if P else 1)
+                if r == "/unduh": unduh.mulai(n)
+                return s.kirim(unduh.status(n))
+            if r == "/unduhstop": unduh.S["stop"] = True; return s.kirim({"ok": True})
             if not P: return s.kirim({"galat": "Belum ada berkas."}, c=400)
             I = lambda k: int(float(q[k]))
             if r == "/spec": return s.kirim(P.spec(I("a"), I("b"), min(2400, I("w")), min(900, I("h"))))
             if r == "/puncak": return s.kirim(P.puncak())
             if r == "/pcm": return s.kirim(P.pcm(I("a"), I("b"), [float(v) for v in q["g"].split(",")], q.get("asli") == "1"))
-            if r == "/unmix": j = json.loads(body); P.unmix(j["mode"], j["gema"]); return s.kirim(info())
+            if r == "/unmix":
+                j = json.loads(body)
+                if unduh.kurang(j["mode"], j["gema"], P.ch): raise ValueError("Model untuk mode ini belum diunduh.")
+                P.unmix(j["mode"], j["gema"]); return s.kirim(info())
             if r == "/stop": P._stop = True; return s.kirim(info())
             if r == "/pindah":
                 m = np.frombuffer(body, np.uint8).reshape(I("h"), I("w")) / 255

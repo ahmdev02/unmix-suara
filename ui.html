@@ -18,7 +18,8 @@ label.c{display:flex;gap:6px;align-items:center;cursor:pointer}
 #kosong{position:absolute;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:14px;background:var(--bg);text-align:center}
 #kosong h1{font-size:24px;font-weight:600;margin:0}#kosong p{margin:0;color:var(--dim);max-width:44ch}
 #prog{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;display:none;gap:12px;align-items:center;z-index:4}
-#bar{width:220px;height:6px;border-radius:3px;background:#33383f;overflow:hidden}#bar i{display:block;height:100%;background:var(--s);width:0}
+#mdl{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:6;display:none;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;max-width:92%}#mt{max-width:46ch}
+#bar,.bar{width:220px;height:6px;border-radius:3px;background:#33383f;overflow:hidden}#bar i,.bar i{display:block;height:100%;background:var(--s);width:0}
 #sel{position:absolute;z-index:3;display:none;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap}
 #sel button{border-bottom:3px solid var(--c)}
 aside{border-left:1px solid var(--line);background:var(--panel);padding:14px;overflow:auto}
@@ -38,7 +39,8 @@ footer{grid-column:1/3;border-top:1px solid var(--line);display:flex;gap:8px;ali
 <div id="sel"><span>Pindahkan ke</span><button data-k="0" style="--c:var(--s)">Suara</button><button data-k="1" style="--c:var(--n)">Noise</button><button data-k="2" style="--c:var(--g)">Gema</button><button id="xsel">Batal</button></div>
 <div id="prog"><span id="pt"></span><div id="bar"><i></i></div><button id="stop">Hentikan</button></div></div>
 <div id="tm"></div><canvas id="ov"></canvas>
-<div id="kosong"><h1>Pisahkan suara dari noise</h1><p>Tarik rekaman atau video ke sini, atau pilih berkasnya. Semua diproses di Mac ini.</p><button class="main" id="buka2">Pilih berkas</button></div></div>
+<div id="kosong"><h1>Pisahkan suara dari noise</h1><p>Tarik rekaman atau video ke sini, atau pilih berkasnya. Semua diproses di Mac ini.</p><button class="main" id="buka2">Pilih berkas</button></div>
+<div id="mdl"><span id="mt"></span><div class="bar" id="mb"><i></i></div><button class="main" id="mu">Unduh</button><button id="mx">Nanti</button></div></div>
 <aside id="lay"></aside>
 <footer><button id="play" disabled style="width:76px">Putar</button><span id="jam">0:00.0</span><button id="ab" disabled title="Tombol A">Dengar asli</button>
 <span class="sp"></span><button data-t="geser" class="on">Geser</button><button data-t="kotak">Kotak</button><button data-t="kuas">Kuas</button><button id="undo" disabled>Urungkan</button>
@@ -114,7 +116,13 @@ function sync(){const s=F?.siap,j=F?.status=='jalan';$('kosong').style.display=F
 async function bukaPath(p){stop();pesan('Membuka berkas…');try{F=await(await api('/buka',{path:p})).json();await masuk();$('msg').style.display='none'}catch(e){pesan(e.message,1)}}
 async function masuk(){pos=0;a=0;b=F.n;planes=null;asli=false;$('ab').classList.remove('on');peaks=new Uint8Array(await(await api('/puncak')).arrayBuffer());clr();size();sync();spec();if(F.status=='jalan')poll()}
 const pilih=async()=>{if(!window.pywebview)return pesan('Pemilih berkas hanya ada di jendela app.',1);const p=await pywebview.api.pilih();if(p)bukaPath(p)};$('buka').onclick=$('buka2').onclick=pilih;
-let t0=Date.now();$('unmix').onclick=async()=>{stop();try{F=await(await api('/unmix',{mode:$('mode').value,gema:$('gema').checked})).json();t0=Date.now();clr();planes=null;sync();spec();poll()}catch(e){pesan(e.message,1)}};
+let t0=Date.now(),lanjut=false;const GB=b=>(b/1e9).toFixed(1).replace('.',',')+' GB',mq=()=>({mode:$('mode').value,gema:$('gema').checked?1:0});
+async function model(tampil){const m=await(await api('/model',undefined,mq())).json(),d=$('mdl');if(!m.total&&!m.jalan){d.style.display='none';if(lanjut){lanjut=false;$('unmix').click()}return true}
+ if(tampil||m.jalan||d.style.display=='flex'){d.style.display='flex';$('mb').style.display=m.jalan?'':'none';$('mb').firstElementChild.style.width=m.ada/m.total*100+'%';$('mu').style.display=m.jalan?'none':'';$('mx').textContent=m.jalan?'Jeda':'Nanti';
+  $('mt').textContent=m.galat&&!m.jalan?m.galat:m.jalan?(m.ada>=m.total?'Memeriksa berkas…':`Mengunduh model, ${GB(m.ada)} dari ${GB(m.total)}`):m.ada?`Unduhan model belum selesai, tersisa ${GB(m.total-m.ada)}.`:`Perlu mengunduh model AI ${GB(m.total)}, cukup sekali. Setelah itu app bisa dipakai tanpa internet.`}
+ if(m.jalan)setTimeout(model,500);return false}
+$('mu').onclick=async()=>{await api('/unduh',{},mq());model(true)};$('mx').onclick=async()=>{lanjut=false;if($('mx').textContent=='Jeda')await api('/unduhstop',{});else $('mdl').style.display='none'};
+$('unmix').onclick=async()=>{stop();try{if(!await model(true)){lanjut=true;return}F=await(await api('/unmix',{mode:$('mode').value,gema:$('gema').checked})).json();t0=Date.now();clr();planes=null;sync();spec();poll()}catch(e){pesan(e.message,1)}};
 $('stop').onclick=()=>api('/stop',{});
 let gambar=0;
 function siapkan(){L.forEach((l,i)=>Object.assign(l,{solo:false,mute:i>0}));panel();restart()}
@@ -129,5 +137,5 @@ $('zi').onclick=()=>zoom(.5);$('zo').onclick=()=>zoom(2);$('zf').onclick=()=>F&&
 onkeydown=e=>{if(e.target.tagName=='SELECT')return;if(e.code=='Space'){e.preventDefault();play?stop():start()}else if(e.key=='a'&&!$('ab').disabled)$('ab').click();else if(e.key=='Escape')clr();else if((e.metaKey||e.ctrlKey)&&e.key=='z'&&!$('undo').disabled){e.preventDefault();$('undo').click()}};
 document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>e.preventDefault());
 onresize=()=>{size();clr();later()};size();panel();
-api('/info').then(r=>r.json()).then(j=>{if(j.ada){F=j;masuk()}else sync()});
+model(true);api('/info').then(r=>r.json()).then(j=>{if(j.ada){F=j;masuk()}else sync()});
 </script></body></html>
